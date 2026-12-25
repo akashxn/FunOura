@@ -585,7 +585,18 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _local(self):
+        """Refuse requests addressed to any other name. A website can point its own name at 127.0.0.1
+        (DNS rebinding); the browser then treats this server as part of that site, X-Oura-Play and all."""
+        host = (self.headers.get("Host") or "").lower()
+        if re.fullmatch(r"(127\.0\.0\.1|localhost)(:\d+)?", host):
+            return True
+        self._json(403, {"error": "forbidden"})
+        return False
+
     def do_GET(self):
+        if not self._local():
+            return
         path = self.path.split("?")[0]
         if path in ("/", "/index.html"):
             self._page("index.html")
@@ -607,6 +618,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(404, {"error": "not found"})
 
     def do_POST(self):
+        if not self._local():
+            return
         # Only this page may drive the ring: browsers can't add this header cross-site
         # without a preflight we never answer, so other websites can't start the mouse.
         if self.headers.get("X-Oura-Play") != "1":
